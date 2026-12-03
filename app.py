@@ -39,6 +39,7 @@ def init_db():
         products = [
             {'id': 1, 'name': 'Pandebonos', 'category': 'Sides', 'price': 1.00},
             {'id': 2, 'name': 'Sopa', 'category': 'Sides', 'price': 8.00},
+            {'id': 23, 'name': 'Media sopa', 'category': 'Sides', 'price': 4.00},
             {'id': 3, 'name': 'Bandeja paisa', 'category': 'Mains', 'price': 23.00},
             {'id': 4, 'name': 'Cochino frito', 'category': 'Mains', 'price': 12.00},
             {'id': 5, 'name': 'Parrilla para 2', 'category': 'Mains', 'price': 28.00},
@@ -60,6 +61,16 @@ def init_db():
             {'id': 20, 'name': 'Tiramisu', 'category': 'Dessert', 'price': 3.00},
             {'id': 21, 'name': 'Quesillo', 'category': 'Dessert', 'price': 3.00},
             {'id': 22, 'name': 'Marquesa', 'category': 'Dessert', 'price': 3.00},
+            {'id': 24, 'name': 'Extra de arroz', 'category': 'Extras', 'price': 1.00},
+            {'id': 25, 'name': 'Extra de ensalada rallada', 'category': 'Extras', 'price': 1.00},
+            {'id': 26, 'name': 'Extra de ensalada mixta', 'category': 'Extras', 'price': 1.00},
+            {'id': 27, 'name': 'Extra de chorizo', 'category': 'Extras', 'price': 1.00},
+            {'id': 28, 'name': 'Extra de aguacate', 'category': 'Extras', 'price': 1.00},
+            {'id': 29, 'name': 'Extra de tajada', 'category': 'Extras', 'price': 1.00},
+            {'id': 30, 'name': 'Extra de bollo', 'category': 'Extras', 'price': 1.00},
+            {'id': 31, 'name': 'Extra de arepa', 'category': 'Extras', 'price': 1.00},
+            {'id': 32, 'name': 'Extra de tostones con queso', 'category': 'Extras', 'price': 1.00},
+            {'id': 33, 'name': 'Extra de queso', 'category': 'Extras', 'price': 1.00},
         ]
         cursor.executemany("INSERT INTO menu (name, category, price) VALUES (:name, :category, :price)", products)
 
