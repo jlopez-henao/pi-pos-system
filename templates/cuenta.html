@@ -53,8 +53,10 @@
         <div class="divide-y mb-4">
             {% for item in items %}
             <div class="py-2 flex justify-between">
-                <span>{{ item[0] }}</span>
-                <span>${{ "%.2f"|format(item[1]) }}</span>
+                <span>
+                    {{ item[0] }}{% if item[2] > 1 %} <strong>x {{ item[2] }}</strong>{% endif %}
+                </span>
+                <span>${{ "%.2f"|format(item[3]) }}</span>
             </div>
             {% endfor %}
         </div>
