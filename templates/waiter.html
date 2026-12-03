@@ -84,7 +84,7 @@
                 .then(data => {
                     let container = document.getElementById('product-grid');
                     container.innerHTML = '';
-                    
+
                     if (data.length === 0) {
                         container.innerHTML = '<p class="text-gray-400 text-center py-4">No items in this category</p>';
                         return;
@@ -196,15 +196,39 @@
                 container.innerHTML = '<span class="text-gray-400">Cart is empty</span>';
                 return;
             }
+        
+            // Group items by name + notes while remembering the last index to remove 1 unit
+            const grouped = [];
+            cart.forEach((item, index) => {
+                const key = `${item.name}||${item.notes || ''}`;
+                const existing = grouped.find(g => g.key === key);
+                if (existing) {
+                    existing.qty += 1;
+                    existing.totalPrice += item.price;
+                    existing.lastIndex = index;
+                } else {
+                    grouped.push({
+                        key,
+                        name: item.name,
+                        notes: item.notes || '',
+                        qty: 1,
+                        totalPrice: item.price,
+                        lastIndex: index
+                    });
+                }
+            });
 
-            container.innerHTML = cart.map((i, index) => `
+            container.innerHTML = grouped.map(g => `
                 <div class="flex justify-between items-center py-2 border-b border-gray-200">
                     <div>
-                        <div>${i.name} (<span class="text-gray-600">$${i.price.toFixed(2)}</span>)</div>
-                        ${i.notes ? `<div class="text-xs text-blue-700 font-medium">+ ${i.notes}</div>` : ''}
+                        <div>
+                            ${g.name}${g.qty > 1 ? ` <strong>x ${g.qty}</strong>` : ''} 
+                            (<span class="text-gray-600">$${g.totalPrice.toFixed(2)}</span>)
+                        </div>
+                        ${g.notes ? `<div class="text-xs text-blue-700 font-medium">+ ${g.notes}</div>` : ''}
                     </div>
-                    <button onclick="removeFromCart(${index})" class="bg-red-100 hover:bg-red-200 text-red-600 px-2 py-1 rounded text-xs font-semibold">
-                        Quitar
+                    <button onclick="removeFromCart(${g.lastIndex})" class="bg-red-100 hover:bg-red-200 text-red-600 px-2 py-1 rounded text-xs font-semibold">
+                        Quitar 1
                     </button>
                 </div>
             `).join('');

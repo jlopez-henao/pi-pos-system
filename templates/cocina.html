@@ -12,41 +12,65 @@
         async function loadOrders() {
             const res = await fetch('/api/kitchen_orders');
             const orders = await res.json();
-            
+
             // Group by Table
-            const grouped = {};
+            const groupedByTable = {};
             orders.forEach(o => {
-                if (!grouped[o.table]) grouped[o.table] = [];
-                grouped[o.table].push(o);
+                if (!groupedByTable[o.table]) groupedByTable[o.table] = [];
+                groupedByTable[o.table].push(o);
             });
 
             const container = document.getElementById('ordersContainer');
             container.innerHTML = '';
 
-            for (const table in grouped) {
+            for (const table in groupedByTable) {
                 const card = document.createElement('div');
                 card.className = 'bg-gray-800 border border-gray-700 rounded-lg p-4 shadow-lg flex flex-col justify-between';
-                
-                // Build item rows and save raw data for printing
+
+                // Group identical items (same dish + same notes) within the table
+                const mergedItems = [];
+                groupedByTable[table].forEach(o => {
+                    const key = `${o.item}||${o.notes || ''}`;
+                    const existing = mergedItems.find(m => m.key === key);
+                    if (existing) {
+                        existing.qty += 1;
+                        existing.ids.push(o.id);
+                    } else {
+                        mergedItems.push({
+                            key,
+                            item: o.item,
+                            notes: o.notes || '',
+                            qty: 1,
+                            ids: [o.id]
+                        });
+                    }
+                });
+
                 let itemsListHtml = '';
                 let rawItemsForPrint = [];
-
-                grouped[table].forEach(item => {
-                    const notesHtml = item.notes
-                        ? `<div class="text-sm text-amber-300 font-semibold mt-0.5">↳ ${item.notes}</div>`
+            
+                mergedItems.forEach(group => {
+                    const qtyBadge = group.qty > 1 
+                        ? `<span class="text-yellow-300 font-bold">x ${group.qty}</span>` 
                         : '';
 
-                    const printNotesHtml = item.notes
-                        ? `<div style="font-size: 9.5pt; padding-left: 8px; margin-top: 2px;">- ${item.notes}</div>`
+                    const notesHtml = group.notes 
+                        ? `<div class="text-sm text-amber-300 font-semibold mt-0.5">↳ ${group.notes}</div>` 
                         : '';
+
+                    const printNotesHtml = group.notes 
+                        ? `<div style="font-size: 9.5pt; padding-left: 8px; margin-top: 2px;">- ${group.notes}</div>` 
+                        : '';
+
+                    const idsParam = JSON.stringify(group.ids);
 
                     itemsListHtml += `
                         <div class="flex justify-between items-center py-2.5 border-b border-gray-700 gap-2">
                             <div>
-                                <div class="text-lg font-medium">${item.item}</div>
+                                <div class="text-lg font-medium">${group.item} ${qtyBadge}</div>
                                 ${notesHtml}
                             </div>
-                            <button onclick="markDone(${item.id})" class="bg-green-600 hover:bg-green-500 px-3 py-1.5 rounded text-sm font-semibold shrink-0">
+                            <button onclick='markBatchDone(${idsParam})' class="bg-green-600 hover:bg-green-500 px-3 py-1.5 rounded text-sm font-semibold shrink-0">
                                 Entregado
                             </button>
                         </div>
@@ -55,8 +79,8 @@
                     rawItemsForPrint.push(`
                         <div style="padding: 4px 0; border-bottom: 1px dashed #000;">
                             <div style="display: flex; justify-content: space-between;">
-                                <span><strong>${item.item}</strong></span>
-                                <span>1</span>
+                                <span><strong>${group.item}</strong></span>
+                                <span>${group.qty}</span>
                             </div>
                             ${printNotesHtml}
                         </div>
@@ -76,6 +100,13 @@
                 `;
                 container.appendChild(card);
             }
+        }
+
+        async function markBatchDone(orderIds) {
+            await Promise.all(
+                orderIds.map(id => fetch('/api/complete_order/' + id, { method: 'POST' }))
+            );
+            loadOrders();
         }
 
         // Dedicated thermal printer window generator for POS-203 (80mm)
