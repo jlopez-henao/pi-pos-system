@@ -1,8 +1,13 @@
+import csv
+import io
+import os
 import sqlite3
-from flask import Flask, render_template, request, jsonify, redirect, url_for
+from datetime import datetime
+from flask import Flask, render_template, request, jsonify, redirect, url_for, Response
 
 app = Flask(__name__)
 DB_NAME = "restaurant.db"
+MANAGER_PASSWORD = "VivaVenezuela"
 
 def init_db():
     """Sets up database tables and initial sample menu."""
@@ -81,7 +86,7 @@ def init_db():
 init_db()
 
 # --- ROUTES ---
-MAIN_SIDE_OPTIONS = ["Arroz", "Tostones", "Tajadas", "Ensalada mixta", "Ensalada rallada", "Sin contorno"]
+MAIN_SIDE_OPTIONS = ["Arroz", "Tostones", "Tajadas", "Ensalada mixta", "Ensalada rallada", "Racion de queso", "Sin contorno"]
 
 @app.route('/')
 def waiter_page():
@@ -230,25 +235,130 @@ def manager_page():
     cursor = conn.cursor()
 
     cursor.execute('''
-        SELECT SUM(menu.price) 
-        FROM orders 
-        JOIN menu ON orders.item_id = menu.id 
+        SELECT SUM(menu.price)
+        FROM orders
+        JOIN menu ON orders.item_id = menu.id
         WHERE orders.status = 'Paid'
     ''')
     total_sales = cursor.fetchone()[0]
     total_sales = total_sales if total_sales is not None else 0.0
 
     cursor.execute('''
-        SELECT orders.table_number, menu.name, menu.price, orders.timestamp 
-        FROM orders 
-        JOIN menu ON orders.item_id = menu.id 
+        SELECT orders.table_number, menu.name, menu.price, orders.timestamp
+        FROM orders
+        JOIN menu ON orders.item_id = menu.id
         WHERE orders.status = 'Paid'
         ORDER BY orders.timestamp DESC
     ''')
     paid_orders = cursor.fetchall()
 
     conn.close()
-    return render_template('gerente.html', total_sales=total_sales, paid_orders=paid_orders)
+    return render_template(
+        'gerente.html',
+        total_sales=total_sales,
+        paid_orders=paid_orders,
+        msg=request.args.get('msg'),
+        error=request.args.get('error')
+    )
+
+@app.route('/close_day', methods=['POST'])
+def close_day():
+    """Exports all paid sales to a CSV file, archives it on disk, and clears orders for the next day."""
+    password = request.form.get('password', '')
+
+    if password != MANAGER_PASSWORD:
+        return redirect(url_for('manager_page', error='Contraseña incorrecta. No se cerró el día.'))
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    # Fetch paid orders details
+    cursor.execute('''
+        SELECT orders.table_number, menu.name, menu.price, COALESCE(orders.waiter_name, 'Sin asignar'), orders.notes, orders.timestamp
+        FROM orders
+        JOIN menu ON orders.item_id = menu.id
+        WHERE orders.status = 'Paid'
+        ORDER BY orders.timestamp ASC
+    ''')
+    paid_rows = cursor.fetchall()
+
+    if not paid_rows:
+        conn.close()
+        return redirect(url_for('manager_page', error='No hay ventas pagadas para cerrar el día.'))
+
+    total_sold = sum(row[2] for row in paid_rows)
+
+    # Fetch sales breakdown by waiter
+    cursor.execute('''
+        SELECT COALESCE(orders.waiter_name, 'Sin asignar'), SUM(menu.price), COUNT(orders.id)
+        FROM orders
+        JOIN menu ON orders.item_id = menu.id
+        WHERE orders.status = 'Paid'
+        GROUP BY COALESCE(orders.waiter_name, 'Sin asignar')
+    ''')
+    waiter_rows = cursor.fetchall()
+
+    # Build CSV in memory
+    now_str = datetime.now().strftime('%Y-%m-%d_%H-%M')
+    display_date = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    filename = f"cierre_ventas_{now_str}.csv"
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow(['REPORTE DE CIERRE DIARIO - RANCHO LOS PITUFOS'])
+    writer.writerow(['Fecha y Hora de Cierre', display_date])
+    writer.writerow(['TOTAL VENDIDO', f"${total_sold:.2f}"])
+    writer.writerow(['Total de Articulos Vendidos', len(paid_rows)])
+    writer.writerow([])
+
+    writer.writerow(['RESUMEN POR MESERO'])
+    writer.writerow(['Mesero', 'Articulos', 'Total Vendido'])
+    for w_name, w_total, w_count in waiter_rows:
+        writer.writerow([w_name, w_count, f"${w_total:.2f}"])
+    writer.writerow([])
+
+    writer.writerow(['DETALLE DE ORDENES PAGADAS'])
+    writer.writerow(['Mesa', 'Producto', 'Precio', 'Mesero', 'Notas / Contornos', 'Fecha y Hora'])
+    for row in paid_rows:
+        writer.writerow([row[0], row[1], f"${row[2]:.2f}", row[3], row[4] or '', row[5]])
+
+    csv_content = output.getvalue()
+
+    # Archive a copy on the EC2 server inside cierres_diarios/
+    os.makedirs('cierres_diarios', exist_ok=True)
+    with open(os.path.join('cierres_diarios', filename), 'w', encoding='utf-8-sig', newline='') as f:
+        f.write(csv_content)
+
+    # Clear orders table to prepare for the next business day
+    cursor.execute("DELETE FROM orders")
+    cursor.execute("DELETE FROM sqlite_sequence WHERE name='orders'")
+    conn.commit()
+    conn.close()
+
+    # Return CSV file download (with UTF-8 BOM so Excel opens Spanish accents cleanly)
+    return Response(
+        '\ufeff' + csv_content,
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename={filename}'}
+    )
+
+@app.route('/reset_sales', methods=['POST'])
+def reset_sales():
+    """Clears all recorded orders after verifying the manager password."""
+    password = request.form.get('password', '')
+
+    if password != MANAGER_PASSWORD:
+        return redirect(url_for('manager_page', error='Contraseña incorrecta. No se borraron las ventas.'))
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM orders")
+    cursor.execute("DELETE FROM sqlite_sequence WHERE name='orders'")
+    conn.commit()
+    conn.close()
+
+    return redirect(url_for('manager_page', msg='Todas las ventas han sido reiniciadas a $0.00.'))
 
 @app.route('/reporte-mesoneros')
 def reporte_meseros():
