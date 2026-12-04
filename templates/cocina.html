@@ -2,6 +2,7 @@
 <html>
 <head>
     <title>Cocina</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gray-900 text-white p-6">
@@ -48,21 +49,22 @@
 
                 let itemsListHtml = '';
                 let rawItemsForPrint = [];
-            
+
                 mergedItems.forEach(group => {
-                    const qtyBadge = group.qty > 1 
-                        ? `<span class="text-yellow-300 font-bold">x ${group.qty}</span>` 
+                    const qtyBadge = group.qty > 1
+                        ? `<span class="text-yellow-300 font-bold">x ${group.qty}</span>`
                         : '';
 
-                    const notesHtml = group.notes 
-                        ? `<div class="text-sm text-amber-300 font-semibold mt-0.5">↳ ${group.notes}</div>` 
+                    const notesHtml = group.notes
+                        ? `<div class="text-sm text-amber-300 font-semibold mt-0.5">↳ ${group.notes}</div>`
                         : '';
 
-                    const printNotesHtml = group.notes 
-                        ? `<div style="font-size: 9.5pt; padding-left: 8px; margin-top: 2px;">- ${group.notes}</div>` 
+                    const printNotesHtml = group.notes
+                        ? `<div style="font-size: 9.5pt; padding-left: 8px; margin-top: 2px;">- ${group.notes}</div>`
                         : '';
 
                     const idsParam = JSON.stringify(group.ids);
+                    const safeItemName = group.item.replace(/'/g, "\\'");
 
                     itemsListHtml += `
                         <div class="flex justify-between items-center py-2.5 border-b border-gray-700 gap-2">
@@ -70,9 +72,14 @@
                                 <div class="text-lg font-medium">${group.item} ${qtyBadge}</div>
                                 ${notesHtml}
                             </div>
-                            <button onclick='markBatchDone(${idsParam})' class="bg-green-600 hover:bg-green-500 px-3 py-1.5 rounded text-sm font-semibold shrink-0">
-                                Entregado
-                            </button>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button onclick='markBatchDone(${idsParam})' class="bg-green-600 hover:bg-green-500 px-3 py-1.5 rounded text-sm font-semibold">
+                                    Entregado
+                                </button>
+                                <button onclick='deleteOneItem(${idsParam}, "${safeItemName}")' class="bg-red-600 hover:bg-red-500 px-2.5 py-1.5 rounded text-sm font-semibold" title="Eliminar 1 unidad">
+                                    🗑️ Quitar
+                                </button>
+                            </div>
                         </div>
                     `;
 
@@ -106,6 +113,20 @@
             await Promise.all(
                 orderIds.map(id => fetch('/api/complete_order/' + id, { method: 'POST' }))
             );
+            loadOrders();
+        }
+
+        async function deleteOneItem(orderIds, itemName) {
+            if (!orderIds || orderIds.length === 0) return;
+
+            const msg = orderIds.length > 1
+                ? `¿Eliminar 1 unidad de "${itemName}" de esta orden?`
+                : `¿Eliminar "${itemName}" de esta orden?`;
+
+            if (!confirm(msg)) return;
+
+            const targetId = orderIds[orderIds.length - 1];
+            await fetch('/api/delete_order/' + targetId, { method: 'POST' });
             loadOrders();
         }
 

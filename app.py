@@ -174,22 +174,15 @@ def complete_order(order_id):
     conn.close()
     return jsonify({"success": True})
 
-# @app.route('/cuenta/<int:table_num>')
-# def bill_page(table_num):
-#     """Calculates unpaid total for a table."""
-#     conn = sqlite3.connect(DB_NAME)
-#     cursor = conn.cursor()
-#     cursor.execute('''
-#         SELECT menu.name, menu.price, orders.id 
-#         FROM orders 
-#         JOIN menu ON orders.item_id = menu.id 
-#         WHERE orders.table_number = ? AND orders.status != 'Paid'
-#     ''', (table_num,))
-#     items = cursor.fetchall()
-
-#     total = sum(i[1] for i in items)
-#     conn.close()
-#     return render_template('cuenta.html', table=table_num, items=items, total=total)
+@app.route('/api/delete_order/<int:order_id>', methods=['POST'])
+def delete_order(order_id):
+    """Deletes a mistaken/cancelled pending item from the database."""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM orders WHERE id = ? AND status = 'Pending'", (order_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
 
 @app.route('/cuenta/<int:table_num>')
 def bill_page(table_num):
